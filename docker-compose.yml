@@ -1,0 +1,72 @@
+# Glissio – Installation aus dem fertigen Image (kein Quellcode nötig).
+# Anleitung: README.md in diesem Repository.
+services:
+  glissio:
+    image: ghcr.io/c0d3cr4sh3r/glissio:latest
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - DATA_DIR=/app/data
+      - LOG_LEVEL=info
+      - TRUST_PROXY=true
+      - SHARE_STRIP_EXIF=${SHARE_STRIP_EXIF:-false}
+      - COOKIE_SECRET=${COOKIE_SECRET:-}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - SECRET_KEY=${SECRET_KEY:-}
+      - IMPORT_CONCURRENCY=${IMPORT_CONCURRENCY:-3}
+      # Update-Knopf im Dashboard: spricht mit dem Watchtower-Container unten.
+      - WATCHTOWER_URL=http://watchtower:8080
+      - WATCHTOWER_TOKEN=${WATCHTOWER_TOKEN:?Bitte WATCHTOWER_TOKEN in der .env setzen}
+      # Angaben für Impressum und Datenschutzerklärung (leer = ArcanePixels-Angaben, bitte ersetzen).
+      - LEGAL_NAME=${LEGAL_NAME:-}
+      - LEGAL_BRAND=${LEGAL_BRAND:-}
+      - LEGAL_STREET=${LEGAL_STREET:-}
+      - LEGAL_CITY=${LEGAL_CITY:-}
+      - LEGAL_COUNTRY=${LEGAL_COUNTRY:-}
+      - LEGAL_EMAIL=${LEGAL_EMAIL:-}
+    volumes:
+      - glissio-data:/app/data
+    expose:
+      - "3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Holt auf Knopfdruck die neue Version und startet Glissio neu. Braucht den Docker-Socket,
+  # läuft deshalb getrennt; Glissio selbst bekommt nie Zugriff auf Docker.
+  watchtower:
+    image: nickfedor/watchtower
+    restart: unless-stopped
+    environment:
+      - WATCHTOWER_HTTP_API_UPDATE=true
+      - WATCHTOWER_HTTP_API_TOKEN=${WATCHTOWER_TOKEN}
+      - WATCHTOWER_LABEL_ENABLE=true
+      - WATCHTOWER_CLEANUP=true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "8080"
+
+  # Verschlüsselung (HTTPS) mit automatischem Zertifikat. Trage in der Caddyfile deine Domain ein.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - glissio
+
+volumes:
+  glissio-data:
+  caddy-data:
+  caddy-config:
